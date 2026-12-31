@@ -21,6 +21,17 @@
   const BIN_H = 155;
   const BIN_Y = 345;
 
+  const MATCHING_RULES = {
+    plastic: "plastic",
+    paper: "paper",
+    organic: "organic",
+    ewaste: "ewaste"
+  };
+
+  function isCorrectStream(item, bin) {
+    return MATCHING_RULES[item.stream] === bin.id;
+  }
+
   const STREAMS = [
     { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", x: 55, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
     { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", x: 275, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
@@ -144,12 +155,19 @@
     state.popups.push({ x, y, text, color, life: 0.85 });
   }
 
+  function routeItemToStream(item, bin) {
+    if (!item || !bin) return;
+    item.state = "completed";
+    state.items = state.items.filter((it) => it !== item);
+    evaluateSort(item, bin);
+  }
+
   function evaluateSort(item, bin) {
     state.attempts += 1;
     const cx = bin.x + BIN_W / 2;
     const cy = BIN_Y + 24;
 
-    if (item.stream === bin.id) {
+    if (isCorrectStream(item, bin)) {
       state.firstSortDone = true;
       state.sorted += 1;
       state.streak += 1;
@@ -227,14 +245,28 @@
     }
   });
 
+  const heldKeys = new Set();
+
+  function clearHeldInput() {
+    heldKeys.clear();
+    if (state.draggedItem) {
+      state.draggedItem.dragging = false;
+      state.draggedItem.state = "idle";
+      state.draggedItem.y = state.draggedItem.resetValue.y;
+      state.draggedItem = null;
+    }
+    state.hoveredBin = null;
+    for (const b of STREAMS) {
+      if (b.completeTimer <= 0) b.state = "idle";
+    }
+  }
+
   canvas.addEventListener("pointerup", () => {
     if (!state.draggedItem) return;
     const item = state.draggedItem;
     const bin = findBinAt(item.x, item.y);
     if (bin) {
-      item.state = "completed";
-      state.items = state.items.filter((it) => it !== item);
-      evaluateSort(item, bin);
+      routeItemToStream(item, bin);
     } else {
       item.dragging = false;
       item.state = "idle";
@@ -248,7 +280,8 @@
   });
 
   window.addEventListener("keydown", (evt) => {
-    if (!state.running) return;
+    if (!state.running || evt.repeat || heldKeys.has(evt.key)) return;
+    heldKeys.add(evt.key);
     const bin = STREAMS.find((s) => s.key === evt.key);
     if (!bin || state.items.length === 0) return;
 
@@ -259,10 +292,15 @@
       }
     }
     if (frontItem) {
-      state.items = state.items.filter((it) => it !== frontItem);
-      evaluateSort(frontItem, bin);
+      routeItemToStream(frontItem, bin);
     }
   });
+
+  window.addEventListener("keyup", (evt) => {
+    heldKeys.delete(evt.key);
+  });
+
+  window.addEventListener("blur", clearHeldInput);
 
   startBtn.addEventListener("click", resetGame);
 
