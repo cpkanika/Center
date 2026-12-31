@@ -88,6 +88,8 @@
     spawnInterval: 2.0,
     elapsed: 0,
     timeLeft: 0,
+    shiftPhase: "recovery",
+    shiftTimer: 2.5,
     items: [],
     particles: [],
     popups: [],
@@ -127,6 +129,8 @@
     state.spawnInterval = cfg.spawnInterval;
     state.elapsed = 0;
     state.timeLeft = cfg.timeLimit ?? 0;
+    state.shiftPhase = "recovery";
+    state.shiftTimer = 2.5;
     state.particles = [];
     state.popups = [];
     state.draggedItem = null;
@@ -382,9 +386,28 @@
     }
 
     if (cfg.shiftingBins) {
-      STREAMS.forEach((bin, idx) => {
-        bin.x = bin.baseX + Math.sin(state.elapsed * 1.4 + idx * 0.8) * 18;
-      });
+      state.shiftTimer -= dt;
+      if (state.shiftTimer <= 0) {
+        if (state.shiftPhase === "recovery") {
+          state.shiftPhase = "warning";
+          state.shiftTimer = 1.5;
+        } else if (state.shiftPhase === "warning") {
+          state.shiftPhase = "active";
+          state.shiftTimer = 4.0;
+        } else {
+          state.shiftPhase = "recovery";
+          state.shiftTimer = 2.5;
+        }
+      }
+      if (state.shiftPhase === "active") {
+        STREAMS.forEach((bin, idx) => {
+          bin.x = bin.baseX + Math.sin(state.elapsed * 2.4 + idx * 0.8) * 18;
+        });
+      } else {
+        STREAMS.forEach((bin) => {
+          bin.x = bin.baseX;
+        });
+      }
     }
 
     state.beltOffset = (state.beltOffset + state.beltSpeed * dt) % 40;
@@ -582,6 +605,23 @@
       ctx.beginPath();
       ctx.roundRect(bin.x + 28, bin.y + 86, bin.w - 56, 44, 8);
       ctx.fill();
+    }
+
+    // Level 2 shifting-bin warning banner
+    if (cfg.shiftingBins && state.shiftPhase === "warning") {
+      ctx.save();
+      ctx.fillStyle = "rgba(245, 158, 11, 0.2)";
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 150, cfg.binY - 38, 300, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fcd34d";
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`WARNING: BINS SHIFTING IN ${state.shiftTimer.toFixed(1)}s`, W / 2, cfg.binY - 21);
+      ctx.restore();
     }
 
     // Items
