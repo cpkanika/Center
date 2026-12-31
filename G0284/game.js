@@ -308,7 +308,13 @@
     overlayTitle.textContent = won ? `Level ${state.level} Complete` : "Shift Failed";
     const timeLabel = cfg.timeLimit !== null ? `${state.timeLeft.toFixed(1)}s left` : `${state.elapsed.toFixed(1)}s`;
     overlayDesc.innerHTML = `${reason}<br>Goal: <strong>${Math.min(state.sorted, cfg.goal)} / ${cfg.goal}</strong> &middot; Score: <strong>${state.score}</strong> &middot; Time: <strong>${timeLabel}</strong> &middot; Accuracy: <strong>${acc}%</strong>.<br><small>Press <strong>R</strong> or click Retry to play again.</small>`;
-    startBtn.textContent = "Retry";
+    if (won && state.level === 2) {
+      startBtn.textContent = "Play Again";
+      startBtn.dataset.action = "play-again";
+    } else {
+      startBtn.textContent = "Retry";
+      startBtn.dataset.action = "retry";
+    }
     if (won && state.level === 1) {
       nextBtn.classList.remove("hidden");
     } else {
@@ -426,7 +432,11 @@
 
   startBtn.addEventListener("click", () => {
     ensureAudio();
-    startLevel(state.level);
+    if (startBtn.dataset.action === "play-again") {
+      startLevel(1);
+    } else {
+      startLevel(state.level);
+    }
   });
   nextBtn.addEventListener("click", () => {
     ensureAudio();
