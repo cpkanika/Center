@@ -151,7 +151,7 @@
     const acc = state.attempts === 0 ? 100 : Math.round((state.sorted / state.attempts) * 100);
     overlayTitle.textContent = "Shift Complete";
     overlayDesc.innerHTML = `Final Score: <strong>${state.score}</strong> &middot; Accuracy: <strong>${acc}%</strong> &middot; Sorted: <strong>${state.sorted}</strong> items.`;
-    startBtn.textContent = "Restart Simulation";
+    startBtn.textContent = "Retry";
     overlay.classList.remove("hidden");
   }
 
