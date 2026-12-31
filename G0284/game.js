@@ -33,8 +33,12 @@
       goal: 15,
       timeLimit: 45,
       baseSpeed: 105,
-      spawnInterval: 1.35,
+      spawnInterval: 1.25,
       shiftingBins: true,
+      shiftRecoverySec: 2.5,
+      shiftWarningSec: 1.5,
+      shiftActiveSec: 4.0,
+      shiftAmplitude: 18,
       beltY: 150,
       binY: 355
     }
@@ -130,7 +134,7 @@
     state.elapsed = 0;
     state.timeLeft = cfg.timeLimit ?? 0;
     state.shiftPhase = "recovery";
-    state.shiftTimer = 2.5;
+    state.shiftTimer = cfg.shiftRecoverySec ?? 2.5;
     state.particles = [];
     state.popups = [];
     state.draggedItem = null;
@@ -390,18 +394,18 @@
       if (state.shiftTimer <= 0) {
         if (state.shiftPhase === "recovery") {
           state.shiftPhase = "warning";
-          state.shiftTimer = 1.5;
+          state.shiftTimer = cfg.shiftWarningSec;
         } else if (state.shiftPhase === "warning") {
           state.shiftPhase = "active";
-          state.shiftTimer = 4.0;
+          state.shiftTimer = cfg.shiftActiveSec;
         } else {
           state.shiftPhase = "recovery";
-          state.shiftTimer = 2.5;
+          state.shiftTimer = cfg.shiftRecoverySec;
         }
       }
       if (state.shiftPhase === "active") {
         STREAMS.forEach((bin, idx) => {
-          bin.x = bin.baseX + Math.sin(state.elapsed * 2.4 + idx * 0.8) * 18;
+          bin.x = bin.baseX + Math.sin(state.elapsed * 2.4 + idx * 0.8) * cfg.shiftAmplitude;
         });
       } else {
         STREAMS.forEach((bin) => {
