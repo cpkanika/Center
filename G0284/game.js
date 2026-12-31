@@ -40,15 +40,16 @@
 
   const state = {
     running: false,
+    firstSortDone: false,
     score: 0,
     streak: 0,
     lives: 5,
     sorted: 0,
     attempts: 0,
     beltOffset: 0,
-    beltSpeed: 88,
+    beltSpeed: 68,
     spawnTimer: 0,
-    spawnInterval: 1.75,
+    spawnInterval: 2.0,
     elapsed: 0,
     items: [],
     particles: [],
@@ -62,15 +63,16 @@
 
   function resetGame() {
     state.running = true;
+    state.firstSortDone = false;
     state.score = 0;
     state.streak = 0;
     state.lives = 5;
     state.sorted = 0;
     state.attempts = 0;
     state.beltOffset = 0;
-    state.beltSpeed = 88;
-    state.spawnTimer = 0.6;
-    state.spawnInterval = 1.75;
+    state.beltSpeed = 68;
+    state.spawnTimer = 0.5;
+    state.spawnInterval = 2.0;
     state.elapsed = 0;
     state.items = [];
     state.particles = [];
@@ -127,6 +129,7 @@
     const cy = BIN_Y + 24;
 
     if (item.stream === bin.id) {
+      state.firstSortDone = true;
       state.sorted += 1;
       state.streak += 1;
       const pts = 10 + Math.min(state.streak - 1, 5) * 5;
@@ -231,9 +234,11 @@
   function update(dt) {
     if (!state.running) return;
 
-    state.elapsed += dt;
-    state.beltSpeed = Math.min(210, 88 + state.elapsed * 2.2);
-    state.spawnInterval = Math.max(0.75, 1.75 - state.elapsed * 0.015);
+    if (state.firstSortDone) {
+      state.elapsed += dt;
+      state.beltSpeed = Math.min(210, 88 + state.elapsed * 2.2);
+      state.spawnInterval = Math.max(0.75, 1.75 - state.elapsed * 0.015);
+    }
     state.beltOffset = (state.beltOffset + state.beltSpeed * dt) % 40;
 
     state.spawnTimer -= dt;
@@ -247,15 +252,20 @@
       if (!item.dragging) {
         item.x += state.beltSpeed * dt;
         if (item.x > BELT_END_X) {
-          state.items.splice(i, 1);
-          state.attempts += 1;
-          state.streak = 0;
-          state.lives -= 1;
-          addPopup(BELT_END_X - 40, BELT_Y + 20, "Missed!", "#fca5a5");
-          updateHud();
-          if (state.lives <= 0) {
-            endGame();
-            return;
+          if (!state.firstSortDone) {
+            // Keep later hazards inactive during initial training
+            item.x = -36;
+          } else {
+            state.items.splice(i, 1);
+            state.attempts += 1;
+            state.streak = 0;
+            state.lives -= 1;
+            addPopup(BELT_END_X - 40, BELT_Y + 20, "Missed!", "#fca5a5");
+            updateHud();
+            if (state.lives <= 0) {
+              endGame();
+              return;
+            }
           }
         }
       }
@@ -317,18 +327,50 @@
     ctx.restore();
   }
 
-  function render() {
-    ctx.clearRect(0, 0, W, H);
+  function drawBackgroundScene() {
+    // Muted Recycling Center wall & floor
+    ctx.fillStyle = "#0b1120";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#111a2e";
+    ctx.fillRect(0, 0, W, 315);
+
+    // Subtle overhead steel trusses
+    ctx.fillStyle = "#17223b";
+    ctx.fillRect(0, 22, W, 14);
+    for (let x = 80; x < W; x += 180) {
+      ctx.fillRect(x, 0, 10, 315);
+    }
+
+    // Muted high-bay windows
+    ctx.fillStyle = "rgba(56, 189, 248, 0.06)";
+    ctx.strokeStyle = "rgba(71, 85, 105, 0.35)";
+    ctx.lineWidth = 2;
+    for (let x = 120; x < W - 120; x += 220) {
+      ctx.fillRect(x, 54, 110, 62);
+      ctx.strokeRect(x, 54, 110, 62);
+    }
+
+    // Wall signage (low contrast)
+    ctx.fillStyle = "rgba(148, 163, 184, 0.28)";
+    ctx.font = "700 13px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("RECYCLING CENTER · SORTING BAY 01", 24, 146);
 
     // Subtle floor grid
-    ctx.strokeStyle = "rgba(51, 65, 85, 0.25)";
+    ctx.strokeStyle = "rgba(51, 65, 85, 0.2)";
     ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 40) {
       ctx.beginPath();
-      ctx.moveTo(x, 0);
+      ctx.moveTo(x, 315);
       ctx.lineTo(x, H);
       ctx.stroke();
     }
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    drawBackgroundScene();
 
     // Conveyor belt
     ctx.fillStyle = "#1e293b";
@@ -348,8 +390,8 @@
       ctx.stroke();
     }
 
-    // End-of-belt hazard zone
-    ctx.fillStyle = "rgba(239, 68, 68, 0.18)";
+    // End-of-belt hazard zone (inactive during low-hazard intro)
+    ctx.fillStyle = state.firstSortDone ? "rgba(239, 68, 68, 0.22)" : "rgba(100, 116, 139, 0.14)";
     ctx.fillRect(BELT_END_X - 18, BELT_Y, 18, BELT_H);
 
     // Processing stream bins
@@ -384,6 +426,27 @@
     }
     if (state.draggedItem) {
       drawItemShape(state.draggedItem);
+    }
+
+    // First-interaction hint (removed after first successful sort)
+    if (state.running && !state.firstSortDone && state.items.length > 0) {
+      const target = state.items[0];
+      const hx = Math.max(130, Math.min(W - 130, target.x));
+      const hy = BELT_Y - 22;
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(hx - 125, hy - 22, 250, 28, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Drag to matching bin or press 1–4", hx, hy - 4);
+      ctx.restore();
     }
 
     // Particles
