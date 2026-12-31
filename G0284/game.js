@@ -16,6 +16,7 @@
   const H = canvas.height;
   const BELT_H = 110;
   const BELT_END_X = W - 40;
+  const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const LEVELS = {
     1: {
@@ -60,10 +61,10 @@
   }
 
   const STREAMS = [
-    { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", baseX: 55, x: 55, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
-    { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", baseX: 275, x: 275, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
-    { id: "organic", label: "Organic", key: "3", color: "#22c55e", bg: "#052e16", baseX: 495, x: 495, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
-    { id: "ewaste", label: "E-Waste", key: "4", color: "#a855f7", bg: "#3b0764", baseX: 715, x: 715, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } }
+    { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", baseX: 55, x: 55, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, invalidTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0, invalidTimer: 0 } },
+    { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", baseX: 275, x: 275, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, invalidTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0, invalidTimer: 0 } },
+    { id: "organic", label: "Organic", key: "3", color: "#22c55e", bg: "#052e16", baseX: 495, x: 495, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, invalidTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0, invalidTimer: 0 } },
+    { id: "ewaste", label: "E-Waste", key: "4", color: "#a855f7", bg: "#3b0764", baseX: 715, x: 715, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, invalidTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0, invalidTimer: 0 } }
   ];
 
   const ITEM_CATALOG = [
@@ -149,6 +150,7 @@
       bin.state = bin.resetValue.state;
       bin.count = bin.resetValue.count;
       bin.completeTimer = bin.resetValue.completeTimer;
+      bin.invalidTimer = bin.resetValue.invalidTimer;
     }
 
     const beltCenterY = cfg.beltY + BELT_H / 2;
@@ -181,6 +183,7 @@
   }
 
   function addParticles(x, y, color, count = 14) {
+    if (prefersReducedMotion) return;
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
       const speed = 60 + Math.random() * 140;
@@ -234,6 +237,8 @@
     } else {
       state.streak = 0;
       state.lives -= 1;
+      bin.state = "invalid";
+      bin.invalidTimer = 0.45;
       addParticles(cx, cy, "#ef4444", 12);
       addPopup(cx, cy - 12, "Wrong Bin!", "#fca5a5");
       if (state.lives <= 0) {
@@ -458,6 +463,13 @@
           bin.state = bin === state.hoveredBin ? "selected" : "idle";
         }
       }
+      if (bin.invalidTimer > 0) {
+        bin.invalidTimer -= dt;
+        if (bin.invalidTimer <= 0) {
+          bin.invalidTimer = 0;
+          bin.state = bin === state.hoveredBin ? "selected" : "idle";
+        }
+      }
     }
 
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -588,19 +600,28 @@
     ctx.fillStyle = state.firstSortDone ? "rgba(239, 68, 68, 0.22)" : "rgba(100, 116, 139, 0.14)";
     ctx.fillRect(BELT_END_X - 18, beltY, 18, BELT_H);
 
-    // Processing stream bins (idle, selected, completed)
+    // Processing stream bins (idle, selected, completed, invalid)
     for (const bin of STREAMS) {
       const isSelected = bin.state === "selected";
       const isCompleted = bin.state === "completed";
-      ctx.fillStyle = isCompleted ? "rgba(34, 197, 94, 0.22)" : bin.bg;
-      ctx.strokeStyle = isSelected ? "#ffffff" : isCompleted ? "#4ade80" : bin.color;
-      ctx.lineWidth = isSelected || isCompleted ? 4 : 2.5;
+      const isInvalid = bin.state === "invalid";
+      const shakeX = isInvalid && !prefersReducedMotion ? Math.sin(bin.invalidTimer * 40) * 6 : 0;
+      const pulse = isCompleted && !prefersReducedMotion ? 1 + Math.sin((bin.completeTimer / 0.55) * Math.PI) * 0.04 : 1;
+
+      ctx.save();
+      ctx.translate(bin.x + bin.w / 2 + shakeX, bin.y + bin.h / 2);
+      ctx.scale(pulse, pulse);
+      ctx.translate(-(bin.x + bin.w / 2), -(bin.y + bin.h / 2));
+
+      ctx.fillStyle = isCompleted ? "rgba(34, 197, 94, 0.22)" : isInvalid ? "rgba(239, 68, 68, 0.22)" : bin.bg;
+      ctx.strokeStyle = isSelected ? "#ffffff" : isCompleted ? "#4ade80" : isInvalid ? "#ef4444" : bin.color;
+      ctx.lineWidth = isSelected || isCompleted || isInvalid ? 4 : 2.5;
       ctx.beginPath();
       ctx.roundRect(bin.x, bin.y, bin.w, bin.h, 12);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = isCompleted ? "#86efac" : bin.color;
+      ctx.fillStyle = isCompleted ? "#86efac" : isInvalid ? "#fca5a5" : bin.color;
       ctx.font = "700 15px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(bin.label, bin.x + bin.w / 2, bin.y + 42);
@@ -613,6 +634,7 @@
       ctx.beginPath();
       ctx.roundRect(bin.x + 28, bin.y + 86, bin.w - 56, 44, 8);
       ctx.fill();
+      ctx.restore();
     }
 
     // Level 2 shifting-bin warning banner
