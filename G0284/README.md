@@ -27,3 +27,11 @@ Single-screen 2D waste-sorting simulation built with HTML5 Canvas and vanilla Ja
 | Boundary cases | Bin edges & `blur` | Dropping outside `bin.x..bin.x+bin.w` returns `null`; `blur` clears `heldKeys` and active drag. | Verified in `interaction.test.js` (static) |
 | Failure states | L1/L2 lives = 0, L2 timer = 0 | Shows exact failure reason, freezes HUD, **Retry** resets current stage. | Unrun in browser (no DevTools) |
 | Three consecutive restarts | `startLevel` / `R` | Clears transient `items`, `particles`, `popups`, `shiftPhase`, and never adds another `requestAnimationFrame` loop. | Unrun in browser (no DevTools) |
+
+## Static Release Notes
+- **Paths & Assets**: Uses relative paths (`style.css`, `game.js`) in `index.html`; no debug overlays or external dependencies.
+- **Winning Steps**:
+  - **Level 1**: Sort `10 / 10` items into matching streams (**Plastic & Metal**, **Paper**, **Organic**, **E-Waste**) before losing `5` lives, then click **Next Level**.
+  - **Level 2**: Sort `15 / 15` items within `45.0s` while tracking shifting stream bins after each `WARNING` phase, then click **Play Again** to return to Level 1.
+- **AI Assistance & Team Changes**: Built iteratively with AI assistance across layout, scene art, interactive objects, unified controls, Level 1/2 rules, motion feedback, Web Audio cues, and regression documentation.
+- **Open Issues**: Live browser/DevTools and `node` test execution were not run in this session's environment; verify locally by opening `G0284/index.html` in a browser.
