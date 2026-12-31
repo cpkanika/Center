@@ -6,17 +6,39 @@
   const scoreEl = document.getElementById("score-val");
   const timeEl = document.getElementById("time-val");
   const livesEl = document.getElementById("lives-val");
-  const LEVEL_1_GOAL = 10;
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
   const startBtn = document.getElementById("start-btn");
+  const nextBtn = document.getElementById("next-btn");
 
   const W = canvas.width;
   const H = canvas.height;
-  const BELT_Y = 175;
   const BELT_H = 110;
   const BELT_END_X = W - 40;
+
+  const LEVELS = {
+    1: {
+      name: "Level 1 · Training Bay",
+      goal: 10,
+      timeLimit: null,
+      baseSpeed: 68,
+      spawnInterval: 2.0,
+      shiftingBins: false,
+      beltY: 175,
+      binY: 345
+    },
+    2: {
+      name: "Level 2 · Shifting Bay",
+      goal: 15,
+      timeLimit: 45,
+      baseSpeed: 105,
+      spawnInterval: 1.35,
+      shiftingBins: true,
+      beltY: 150,
+      binY: 355
+    }
+  };
 
   const BIN_W = 190;
   const BIN_H = 155;
@@ -34,10 +56,10 @@
   }
 
   const STREAMS = [
-    { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", x: 55, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
-    { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", x: 275, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
-    { id: "organic", label: "Organic", key: "3", color: "#22c55e", bg: "#052e16", x: 495, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
-    { id: "ewaste", label: "E-Waste", key: "4", color: "#a855f7", bg: "#3b0764", x: 715, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } }
+    { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", baseX: 55, x: 55, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
+    { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", baseX: 275, x: 275, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
+    { id: "organic", label: "Organic", key: "3", color: "#22c55e", bg: "#052e16", baseX: 495, x: 495, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
+    { id: "ewaste", label: "E-Waste", key: "4", color: "#a855f7", bg: "#3b0764", baseX: 715, x: 715, y: 345, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } }
   ];
 
   const ITEM_CATALOG = [
@@ -52,6 +74,7 @@
   ];
 
   const state = {
+    level: 1,
     running: false,
     firstSortDone: false,
     score: 0,
@@ -64,6 +87,7 @@
     spawnTimer: 0,
     spawnInterval: 2.0,
     elapsed: 0,
+    timeLeft: 0,
     items: [],
     particles: [],
     popups: [],
@@ -87,51 +111,63 @@
     };
   }
 
-  function resetGame() {
+  function startLevel(levelNum = 1) {
+    const cfg = LEVELS[levelNum] || LEVELS[1];
+    state.level = levelNum;
     state.running = true;
-    state.firstSortDone = false;
+    state.firstSortDone = levelNum > 1;
     state.score = 0;
     state.streak = 0;
     state.lives = 5;
     state.sorted = 0;
     state.attempts = 0;
     state.beltOffset = 0;
-    state.beltSpeed = 68;
+    state.beltSpeed = cfg.baseSpeed;
     state.spawnTimer = 1.4;
-    state.spawnInterval = 2.0;
+    state.spawnInterval = cfg.spawnInterval;
     state.elapsed = 0;
+    state.timeLeft = cfg.timeLimit ?? 0;
     state.particles = [];
     state.popups = [];
     state.draggedItem = null;
     state.hoveredBin = null;
+    heldKeys.clear();
 
-    // Reset all stream bins to their opening state
     for (const bin of STREAMS) {
+      bin.x = bin.baseX;
+      bin.y = cfg.binY;
       bin.state = bin.resetValue.state;
       bin.count = bin.resetValue.count;
       bin.completeTimer = bin.resetValue.completeTimer;
     }
 
-    // Reproduce deterministic opening arrangement on the conveyor belt
+    const beltCenterY = cfg.beltY + BELT_H / 2;
     state.items = [
-      createItem(ITEM_CATALOG[0], 120, BELT_Y + BELT_H / 2),
-      createItem(ITEM_CATALOG[2], 280, BELT_Y + BELT_H / 2)
+      createItem(ITEM_CATALOG[0], 120, beltCenterY),
+      createItem(ITEM_CATALOG[2], 280, beltCenterY)
     ];
 
+    nextBtn.classList.add("hidden");
     updateHud();
     overlay.classList.add("hidden");
   }
 
+  function resetGame() {
+    startLevel(state.level);
+  }
+
   function updateHud() {
-    goalEl.textContent = `${Math.min(state.sorted, LEVEL_1_GOAL)} / ${LEVEL_1_GOAL}`;
+    const cfg = LEVELS[state.level];
+    goalEl.textContent = `${Math.min(state.sorted, cfg.goal)} / ${cfg.goal}`;
     scoreEl.textContent = String(state.score);
-    timeEl.textContent = `${state.elapsed.toFixed(1)}s`;
+    timeEl.textContent = cfg.timeLimit !== null ? `${state.timeLeft.toFixed(1)}s` : `${state.elapsed.toFixed(1)}s`;
     livesEl.textContent = String(state.lives);
   }
 
   function spawnItem() {
+    const cfg = LEVELS[state.level];
     const template = ITEM_CATALOG[Math.floor(Math.random() * ITEM_CATALOG.length)];
-    state.items.push(createItem(template, -36, BELT_Y + BELT_H / 2 + (Math.random() * 24 - 12)));
+    state.items.push(createItem(template, -36, cfg.beltY + BELT_H / 2 + (Math.random() * 24 - 12)));
   }
 
   function addParticles(x, y, color, count = 14) {
@@ -164,9 +200,10 @@
   }
 
   function evaluateSort(item, bin) {
+    const cfg = LEVELS[state.level];
     state.attempts += 1;
     const cx = bin.x + BIN_W / 2;
-    const cy = BIN_Y + 24;
+    const cy = bin.y + 24;
 
     if (isCorrectStream(item, bin)) {
       state.firstSortDone = true;
@@ -179,9 +216,9 @@
       state.score += pts;
       addParticles(cx, cy, bin.color, 16);
       addPopup(cx, cy - 12, `+${pts}`, "#86efac");
-      if (state.sorted >= LEVEL_1_GOAL) {
+      if (state.sorted >= cfg.goal) {
         updateHud();
-        endGame(true, "Sorted 10/10 items into their correct processing streams.");
+        endGame(true, `Sorted ${cfg.goal}/${cfg.goal} items into their correct processing streams.`);
         return;
       }
     } else {
@@ -197,13 +234,20 @@
   }
 
   function endGame(won = false, reason = "") {
+    const cfg = LEVELS[state.level];
     state.running = false;
     state.draggedItem = null;
     updateHud();
     const acc = state.attempts === 0 ? 100 : Math.round((state.sorted / state.attempts) * 100);
-    overlayTitle.textContent = won ? "Level 1 Complete" : "Shift Failed";
-    overlayDesc.innerHTML = `${reason}<br>Goal: <strong>${Math.min(state.sorted, LEVEL_1_GOAL)} / ${LEVEL_1_GOAL}</strong> &middot; Score: <strong>${state.score}</strong> &middot; Time: <strong>${state.elapsed.toFixed(1)}s</strong> &middot; Accuracy: <strong>${acc}%</strong>.<br><small>Press <strong>R</strong> or click Retry to play again.</small>`;
+    overlayTitle.textContent = won ? `Level ${state.level} Complete` : "Shift Failed";
+    const timeLabel = cfg.timeLimit !== null ? `${state.timeLeft.toFixed(1)}s left` : `${state.elapsed.toFixed(1)}s`;
+    overlayDesc.innerHTML = `${reason}<br>Goal: <strong>${Math.min(state.sorted, cfg.goal)} / ${cfg.goal}</strong> &middot; Score: <strong>${state.score}</strong> &middot; Time: <strong>${timeLabel}</strong> &middot; Accuracy: <strong>${acc}%</strong>.<br><small>Press <strong>R</strong> or click Retry to play again.</small>`;
     startBtn.textContent = "Retry";
+    if (won && state.level === 1) {
+      nextBtn.classList.remove("hidden");
+    } else {
+      nextBtn.classList.add("hidden");
+    }
     overlay.classList.remove("hidden");
   }
 
@@ -216,8 +260,9 @@
   }
 
   function findBinAt(x, y) {
-    if (y < BIN_Y || y > BIN_Y + BIN_H) return null;
-    return STREAMS.find((b) => x >= b.x && x <= b.x + BIN_W) || null;
+    const binY = LEVELS[state.level].binY;
+    if (y < binY || y > binY + BIN_H) return null;
+    return STREAMS.find((b) => x >= b.x && x <= b.x + b.w) || null;
   }
 
   canvas.addEventListener("pointerdown", (evt) => {
@@ -313,17 +358,35 @@
 
   window.addEventListener("blur", clearHeldInput);
 
-  startBtn.addEventListener("click", resetGame);
+  startBtn.addEventListener("click", () => startLevel(state.level));
+  nextBtn.addEventListener("click", () => startLevel(2));
 
   function update(dt) {
     if (!state.running) return;
+    const cfg = LEVELS[state.level];
 
     if (state.firstSortDone) {
       state.elapsed += dt;
-      state.beltSpeed = Math.min(210, 88 + state.elapsed * 2.2);
-      state.spawnInterval = Math.max(0.75, 1.75 - state.elapsed * 0.015);
+      state.beltSpeed = Math.min(230, cfg.baseSpeed + state.elapsed * 2.2);
+      state.spawnInterval = Math.max(0.75, cfg.spawnInterval - state.elapsed * 0.015);
+      if (cfg.timeLimit !== null) {
+        state.timeLeft -= dt;
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          updateHud();
+          endGame(false, `Time's up! Sorted ${state.sorted}/${cfg.goal} items before the shift timer expired.`);
+          return;
+        }
+      }
       updateHud();
     }
+
+    if (cfg.shiftingBins) {
+      STREAMS.forEach((bin, idx) => {
+        bin.x = bin.baseX + Math.sin(state.elapsed * 1.4 + idx * 0.8) * 18;
+      });
+    }
+
     state.beltOffset = (state.beltOffset + state.beltSpeed * dt) % 40;
 
     state.spawnTimer -= dt;
@@ -345,7 +408,7 @@
             state.attempts += 1;
             state.streak = 0;
             state.lives -= 1;
-            addPopup(BELT_END_X - 40, BELT_Y + 20, "Missed!", "#fca5a5");
+            addPopup(BELT_END_X - 40, cfg.beltY + 20, "Missed!", "#fca5a5");
             updateHud();
             if (state.lives <= 0) {
               endGame(false, "Out of lives — too many mis-sorted or missed items.");
@@ -469,27 +532,30 @@
     ctx.clearRect(0, 0, W, H);
     drawBackgroundScene();
 
+    const cfg = LEVELS[state.level];
+    const beltY = cfg.beltY;
+
     // Conveyor belt
     ctx.fillStyle = "#1e293b";
-    ctx.fillRect(0, BELT_Y, BELT_END_X, BELT_H);
+    ctx.fillRect(0, beltY, BELT_END_X, BELT_H);
     ctx.strokeStyle = "#475569";
     ctx.lineWidth = 3;
-    ctx.strokeRect(0, BELT_Y, BELT_END_X, BELT_H);
+    ctx.strokeRect(0, beltY, BELT_END_X, BELT_H);
 
     // Belt chevrons
     ctx.strokeStyle = "#334155";
     ctx.lineWidth = 3;
     for (let x = -40 + state.beltOffset; x < BELT_END_X; x += 40) {
       ctx.beginPath();
-      ctx.moveTo(x, BELT_Y + 12);
-      ctx.lineTo(x + 18, BELT_Y + BELT_H / 2);
-      ctx.lineTo(x, BELT_Y + BELT_H - 12);
+      ctx.moveTo(x, beltY + 12);
+      ctx.lineTo(x + 18, beltY + BELT_H / 2);
+      ctx.lineTo(x, beltY + BELT_H - 12);
       ctx.stroke();
     }
 
     // End-of-belt hazard zone (inactive during low-hazard intro)
     ctx.fillStyle = state.firstSortDone ? "rgba(239, 68, 68, 0.22)" : "rgba(100, 116, 139, 0.14)";
-    ctx.fillRect(BELT_END_X - 18, BELT_Y, 18, BELT_H);
+    ctx.fillRect(BELT_END_X - 18, beltY, 18, BELT_H);
 
     // Processing stream bins (idle, selected, completed)
     for (const bin of STREAMS) {
@@ -530,7 +596,7 @@
     if (state.running && !state.firstSortDone && state.items.length > 0) {
       const target = state.items[0];
       const hx = Math.max(130, Math.min(W - 130, target.x));
-      const hy = BELT_Y - 22;
+      const hy = cfg.beltY - 22;
       ctx.save();
       ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
       ctx.strokeStyle = "#38bdf8";
