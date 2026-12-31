@@ -2,10 +2,11 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
 
+  const goalEl = document.getElementById("goal-val");
   const scoreEl = document.getElementById("score-val");
-  const accuracyEl = document.getElementById("accuracy-val");
-  const streakEl = document.getElementById("streak-val");
+  const timeEl = document.getElementById("time-val");
   const livesEl = document.getElementById("lives-val");
+  const LEVEL_1_GOAL = 10;
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
@@ -122,11 +123,10 @@
   }
 
   function updateHud() {
+    goalEl.textContent = `${Math.min(state.sorted, LEVEL_1_GOAL)} / ${LEVEL_1_GOAL}`;
     scoreEl.textContent = String(state.score);
-    streakEl.textContent = String(state.streak);
+    timeEl.textContent = `${state.elapsed.toFixed(1)}s`;
     livesEl.textContent = String(state.lives);
-    const acc = state.attempts === 0 ? 100 : Math.round((state.sorted / state.attempts) * 100);
-    accuracyEl.textContent = `${acc}%`;
   }
 
   function spawnItem() {
@@ -179,6 +179,11 @@
       state.score += pts;
       addParticles(cx, cy, bin.color, 16);
       addPopup(cx, cy - 12, `+${pts}`, "#86efac");
+      if (state.sorted >= LEVEL_1_GOAL) {
+        updateHud();
+        endGame(true);
+        return;
+      }
     } else {
       state.streak = 0;
       state.lives -= 1;
@@ -191,12 +196,13 @@
     updateHud();
   }
 
-  function endGame() {
+  function endGame(won = false) {
     state.running = false;
     state.draggedItem = null;
+    updateHud();
     const acc = state.attempts === 0 ? 100 : Math.round((state.sorted / state.attempts) * 100);
-    overlayTitle.textContent = "Shift Complete";
-    overlayDesc.innerHTML = `Final Score: <strong>${state.score}</strong> &middot; Accuracy: <strong>${acc}%</strong> &middot; Sorted: <strong>${state.sorted}</strong> items.`;
+    overlayTitle.textContent = won ? "Level 1 Complete" : "Shift Complete";
+    overlayDesc.innerHTML = `Goal: <strong>${Math.min(state.sorted, LEVEL_1_GOAL)} / ${LEVEL_1_GOAL}</strong> &middot; Score: <strong>${state.score}</strong> &middot; Time: <strong>${state.elapsed.toFixed(1)}s</strong> &middot; Accuracy: <strong>${acc}%</strong>.`;
     startBtn.textContent = "Retry";
     overlay.classList.remove("hidden");
   }
@@ -312,6 +318,7 @@
       state.elapsed += dt;
       state.beltSpeed = Math.min(210, 88 + state.elapsed * 2.2);
       state.spawnInterval = Math.max(0.75, 1.75 - state.elapsed * 0.015);
+      updateHud();
     }
     state.beltOffset = (state.beltOffset + state.beltSpeed * dt) % 40;
 
