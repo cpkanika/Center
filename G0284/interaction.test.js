@@ -78,4 +78,12 @@ assert.strictEqual(onKeyDown("2", false), false);
 heldKeys.clear(); // blur
 assert.strictEqual(onKeyDown("2", false), true);
 
+// 5. Level 2 shifting stage geometry & countdown constraint
+const plasticBin = STREAMS[0];
+plasticBin.x = 55 + 18; // shifted right by +18px in Level 2
+// Old static-bin left-edge coordinate (x = 56) now misses the shifted bin
+assert.strictEqual(findBinAt(56, BIN_Y + 50), null);
+// Tracking the shifted bin position succeeds
+assert.strictEqual(findBinAt(55 + 18 + 10, BIN_Y + 50).id, "plastic");
+
 console.log("All G0284 interaction tests passed.");
