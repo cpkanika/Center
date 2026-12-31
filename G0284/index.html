@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0284 — Waste Stream Sorter</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="brand-badge">G0284</span>
+        <h1>EcoSort Plant</h1>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-label">Score</span>
+          <span id="score-val" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Accuracy</span>
+          <span id="accuracy-val" class="stat-value">100%</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Streak</span>
+          <span id="streak-val" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Lives</span>
+          <span id="lives-val" class="stat-value">5</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="960" height="540"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">2D Sorting Simulation</p>
+          <h2 id="overlay-title">Waste Stream Sorter</h2>
+          <p id="overlay-desc">
+            Sort incoming items off the conveyor belt into the correct processing stream before they reach the end.
+            Drag items into bins, or press <strong>1–4</strong> to route the frontmost item.
+          </p>
+          <div class="legend">
+            <span class="pill pill-plastic">1 · Plastic &amp; Metal</span>
+            <span class="pill pill-paper">2 · Paper</span>
+            <span class="pill pill-organic">3 · Organic</span>
+            <span class="pill pill-ewaste">4 · E-Waste</span>
+          </div>
+          <button id="start-btn" class="primary-btn" type="button">Start Simulation</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

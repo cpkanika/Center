@@ -1,0 +1,421 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const scoreEl = document.getElementById("score-val");
+  const accuracyEl = document.getElementById("accuracy-val");
+  const streakEl = document.getElementById("streak-val");
+  const livesEl = document.getElementById("lives-val");
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayDesc = document.getElementById("overlay-desc");
+  const startBtn = document.getElementById("start-btn");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const BELT_Y = 175;
+  const BELT_H = 110;
+  const BELT_END_X = W - 40;
+
+  const STREAMS = [
+    { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", x: 55 },
+    { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", x: 275 },
+    { id: "organic", label: "Organic", key: "3", color: "#22c55e", bg: "#052e16", x: 495 },
+    { id: "ewaste", label: "E-Waste", key: "4", color: "#a855f7", bg: "#3b0764", x: 715 }
+  ];
+  const BIN_W = 190;
+  const BIN_H = 155;
+  const BIN_Y = 345;
+
+  const ITEM_CATALOG = [
+    { name: "Bottle", stream: "plastic", color: "#60a5fa", shape: "bottle" },
+    { name: "Soda Can", stream: "plastic", color: "#93c5fd", shape: "can" },
+    { name: "Newspaper", stream: "paper", color: "#fbbf24", shape: "paper" },
+    { name: "Cardboard", stream: "paper", color: "#d97706", shape: "box" },
+    { name: "Apple Core", stream: "organic", color: "#4ade80", shape: "apple" },
+    { name: "Banana Peel", stream: "organic", color: "#a3e635", shape: "leaf" },
+    { name: "Battery", stream: "ewaste", color: "#c084fc", shape: "battery" },
+    { name: "Circuit", stream: "ewaste", color: "#e879f9", shape: "chip" }
+  ];
+
+  const state = {
+    running: false,
+    score: 0,
+    streak: 0,
+    lives: 5,
+    sorted: 0,
+    attempts: 0,
+    beltOffset: 0,
+    beltSpeed: 88,
+    spawnTimer: 0,
+    spawnInterval: 1.75,
+    elapsed: 0,
+    items: [],
+    particles: [],
+    popups: [],
+    draggedItem: null,
+    dragOffsetX: 0,
+    dragOffsetY: 0,
+    hoveredBin: null,
+    lastTime: 0
+  };
+
+  function resetGame() {
+    state.running = true;
+    state.score = 0;
+    state.streak = 0;
+    state.lives = 5;
+    state.sorted = 0;
+    state.attempts = 0;
+    state.beltOffset = 0;
+    state.beltSpeed = 88;
+    state.spawnTimer = 0.6;
+    state.spawnInterval = 1.75;
+    state.elapsed = 0;
+    state.items = [];
+    state.particles = [];
+    state.popups = [];
+    state.draggedItem = null;
+    state.hoveredBin = null;
+    updateHud();
+    overlay.classList.add("hidden");
+  }
+
+  function updateHud() {
+    scoreEl.textContent = String(state.score);
+    streakEl.textContent = String(state.streak);
+    livesEl.textContent = String(state.lives);
+    const acc = state.attempts === 0 ? 100 : Math.round((state.sorted / state.attempts) * 100);
+    accuracyEl.textContent = `${acc}%`;
+  }
+
+  function spawnItem() {
+    const template = ITEM_CATALOG[Math.floor(Math.random() * ITEM_CATALOG.length)];
+    state.items.push({
+      ...template,
+      x: -36,
+      y: BELT_Y + BELT_H / 2 + (Math.random() * 24 - 12),
+      r: 26,
+      dragging: false
+    });
+  }
+
+  function addParticles(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 60 + Math.random() * 140;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        color,
+        size: 3 + Math.random() * 4
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color) {
+    state.popups.push({ x, y, text, color, life: 0.85 });
+  }
+
+  function evaluateSort(item, bin) {
+    state.attempts += 1;
+    const cx = bin.x + BIN_W / 2;
+    const cy = BIN_Y + 24;
+
+    if (item.stream === bin.id) {
+      state.sorted += 1;
+      state.streak += 1;
+      const pts = 10 + Math.min(state.streak - 1, 5) * 5;
+      state.score += pts;
+      addParticles(cx, cy, bin.color, 16);
+      addPopup(cx, cy - 12, `+${pts}`, "#86efac");
+    } else {
+      state.streak = 0;
+      state.lives -= 1;
+      addParticles(cx, cy, "#ef4444", 12);
+      addPopup(cx, cy - 12, "Wrong Bin!", "#fca5a5");
+      if (state.lives <= 0) {
+        endGame();
+      }
+    }
+    updateHud();
+  }
+
+  function endGame() {
+    state.running = false;
+    state.draggedItem = null;
+    const acc = state.attempts === 0 ? 100 : Math.round((state.sorted / state.attempts) * 100);
+    overlayTitle.textContent = "Shift Complete";
+    overlayDesc.innerHTML = `Final Score: <strong>${state.score}</strong> &middot; Accuracy: <strong>${acc}%</strong> &middot; Sorted: <strong>${state.sorted}</strong> items.`;
+    startBtn.textContent = "Restart Simulation";
+    overlay.classList.remove("hidden");
+  }
+
+  function getCanvasPos(evt) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((evt.clientX - rect.left) / rect.width) * W,
+      y: ((evt.clientY - rect.top) / rect.height) * H
+    };
+  }
+
+  function findBinAt(x, y) {
+    if (y < BIN_Y || y > BIN_Y + BIN_H) return null;
+    return STREAMS.find((b) => x >= b.x && x <= b.x + BIN_W) || null;
+  }
+
+  canvas.addEventListener("pointerdown", (evt) => {
+    if (!state.running) return;
+    const pos = getCanvasPos(evt);
+    for (let i = state.items.length - 1; i >= 0; i--) {
+      const item = state.items[i];
+      const dx = pos.x - item.x;
+      const dy = pos.y - item.y;
+      if (dx * dx + dy * dy <= (item.r + 10) * (item.r + 10)) {
+        item.dragging = true;
+        state.draggedItem = item;
+        state.dragOffsetX = item.x - pos.x;
+        state.dragOffsetY = item.y - pos.y;
+        canvas.setPointerCapture(evt.pointerId);
+        break;
+      }
+    }
+  });
+
+  canvas.addEventListener("pointermove", (evt) => {
+    if (!state.running || !state.draggedItem) return;
+    const pos = getCanvasPos(evt);
+    state.draggedItem.x = Math.max(24, Math.min(W - 24, pos.x + state.dragOffsetX));
+    state.draggedItem.y = Math.max(24, Math.min(H - 24, pos.y + state.dragOffsetY));
+    state.hoveredBin = findBinAt(state.draggedItem.x, state.draggedItem.y);
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    if (!state.draggedItem) return;
+    const item = state.draggedItem;
+    const bin = findBinAt(item.x, item.y);
+    if (bin) {
+      state.items = state.items.filter((it) => it !== item);
+      evaluateSort(item, bin);
+    } else {
+      item.dragging = false;
+      item.y = BELT_Y + BELT_H / 2;
+    }
+    state.draggedItem = null;
+    state.hoveredBin = null;
+  });
+
+  window.addEventListener("keydown", (evt) => {
+    if (!state.running) return;
+    const bin = STREAMS.find((s) => s.key === evt.key);
+    if (!bin || state.items.length === 0) return;
+
+    let frontItem = null;
+    for (const item of state.items) {
+      if (!item.dragging && (!frontItem || item.x > frontItem.x)) {
+        frontItem = item;
+      }
+    }
+    if (frontItem) {
+      state.items = state.items.filter((it) => it !== frontItem);
+      evaluateSort(frontItem, bin);
+    }
+  });
+
+  startBtn.addEventListener("click", resetGame);
+
+  function update(dt) {
+    if (!state.running) return;
+
+    state.elapsed += dt;
+    state.beltSpeed = Math.min(210, 88 + state.elapsed * 2.2);
+    state.spawnInterval = Math.max(0.75, 1.75 - state.elapsed * 0.015);
+    state.beltOffset = (state.beltOffset + state.beltSpeed * dt) % 40;
+
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnItem();
+      state.spawnTimer = state.spawnInterval;
+    }
+
+    for (let i = state.items.length - 1; i >= 0; i--) {
+      const item = state.items[i];
+      if (!item.dragging) {
+        item.x += state.beltSpeed * dt;
+        if (item.x > BELT_END_X) {
+          state.items.splice(i, 1);
+          state.attempts += 1;
+          state.streak = 0;
+          state.lives -= 1;
+          addPopup(BELT_END_X - 40, BELT_Y + 20, "Missed!", "#fca5a5");
+          updateHud();
+          if (state.lives <= 0) {
+            endGame();
+            return;
+          }
+        }
+      }
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+
+    for (let i = state.popups.length - 1; i >= 0; i--) {
+      const pop = state.popups[i];
+      pop.y -= 38 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) state.popups.splice(i, 1);
+    }
+  }
+
+  function drawItemShape(item) {
+    ctx.save();
+    ctx.translate(item.x, item.y);
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeStyle = item.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, item.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = item.color;
+    if (item.shape === "bottle" || item.shape === "can") {
+      ctx.fillRect(-7, -12, 14, 24);
+      ctx.fillRect(-4, -16, 8, 4);
+    } else if (item.shape === "paper" || item.shape === "box") {
+      ctx.fillRect(-12, -10, 24, 20);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-8, -5, 16, 3);
+      ctx.fillRect(-8, 1, 12, 3);
+    } else if (item.shape === "apple" || item.shape === "leaf") {
+      ctx.beginPath();
+      ctx.arc(0, 2, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(-2, -14, 4, 6);
+    } else {
+      ctx.fillRect(-11, -9, 22, 18);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-6, -4, 4, 8);
+      ctx.fillRect(2, -4, 4, 8);
+    }
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(item.name, 0, item.r + 15);
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle floor grid
+    ctx.strokeStyle = "rgba(51, 65, 85, 0.25)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+
+    // Conveyor belt
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, BELT_Y, BELT_END_X, BELT_H);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(0, BELT_Y, BELT_END_X, BELT_H);
+
+    // Belt chevrons
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 3;
+    for (let x = -40 + state.beltOffset; x < BELT_END_X; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, BELT_Y + 12);
+      ctx.lineTo(x + 18, BELT_Y + BELT_H / 2);
+      ctx.lineTo(x, BELT_Y + BELT_H - 12);
+      ctx.stroke();
+    }
+
+    // End-of-belt hazard zone
+    ctx.fillStyle = "rgba(239, 68, 68, 0.18)";
+    ctx.fillRect(BELT_END_X - 18, BELT_Y, 18, BELT_H);
+
+    // Processing stream bins
+    for (const bin of STREAMS) {
+      const isHovered = state.hoveredBin === bin;
+      ctx.fillStyle = bin.bg;
+      ctx.strokeStyle = isHovered ? "#ffffff" : bin.color;
+      ctx.lineWidth = isHovered ? 4 : 2.5;
+      ctx.beginPath();
+      ctx.roundRect(bin.x, BIN_Y, BIN_W, BIN_H, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = bin.color;
+      ctx.font = "700 15px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(bin.label, bin.x + BIN_W / 2, BIN_Y + 42);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.fillText(`Key [${bin.key}]`, bin.x + BIN_W / 2, BIN_Y + 66);
+
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.beginPath();
+      ctx.roundRect(bin.x + 28, BIN_Y + 86, BIN_W - 56, 44, 8);
+      ctx.fill();
+    }
+
+    // Items
+    for (const item of state.items) {
+      if (!item.dragging) drawItemShape(item);
+    }
+    if (state.draggedItem) {
+      drawItemShape(state.draggedItem);
+    }
+
+    // Particles
+    for (const p of state.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Popups
+    for (const pop of state.popups) {
+      ctx.globalAlpha = Math.max(0, pop.life);
+      ctx.fillStyle = pop.color;
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(timestamp) {
+    if (!state.lastTime) state.lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000);
+    state.lastTime = timestamp;
+
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
