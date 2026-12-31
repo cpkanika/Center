@@ -6,6 +6,7 @@
   const scoreEl = document.getElementById("score-val");
   const timeEl = document.getElementById("time-val");
   const livesEl = document.getElementById("lives-val");
+  const muteBtn = document.getElementById("mute-btn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
@@ -82,6 +83,7 @@
     level: 1,
     running: false,
     ended: false,
+    muted: false,
     firstSortDone: false,
     score: 0,
     streak: 0,
@@ -105,6 +107,50 @@
     hoveredBin: null,
     lastTime: 0
   };
+
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playCue(type) {
+    if (state.muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const tones =
+      type === "valid"
+        ? [{ f: 523.25, d: 0.08, t: "triangle" }, { f: 659.25, d: 0.09, t: "triangle" }]
+        : type === "warning"
+          ? [{ f: 220, d: 0.08, t: "sawtooth" }, { f: 185, d: 0.09, t: "sawtooth" }]
+          : [{ f: 523.25, d: 0.09, t: "triangle" }, { f: 659.25, d: 0.09, t: "triangle" }, { f: 783.99, d: 0.14, t: "triangle" }];
+
+    let offset = 0;
+    for (const note of tones) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = note.t;
+      osc.frequency.setValueAtTime(note.f, now + offset);
+      gain.gain.setValueAtTime(0.08, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + note.d);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + note.d);
+      offset += note.d * 0.9;
+    }
+  }
+
+  muteBtn.addEventListener("click", () => {
+    state.muted = !state.muted;
+    muteBtn.setAttribute("aria-pressed", String(state.muted));
+    muteBtn.textContent = state.muted ? "Sound: Off" : "Sound: On";
+  });
 
   function createItem(template, x, y) {
     return {
@@ -229,6 +275,7 @@
       state.score += pts;
       addParticles(cx, cy, bin.color, 16);
       addPopup(cx, cy - 12, `+${pts}`, "#86efac");
+      playCue("valid");
       if (state.sorted >= cfg.goal) {
         updateHud();
         endGame(true, `Sorted ${cfg.goal}/${cfg.goal} items into their correct processing streams.`);
@@ -241,6 +288,7 @@
       bin.invalidTimer = 0.45;
       addParticles(cx, cy, "#ef4444", 12);
       addPopup(cx, cy - 12, "Wrong Bin!", "#fca5a5");
+      playCue("warning");
       if (state.lives <= 0) {
         endGame(false, "Out of lives — too many mis-sorted or missed items.");
       }
@@ -251,6 +299,7 @@
   function endGame(won = false, reason = "") {
     if (state.ended) return;
     state.ended = true;
+    playCue(won ? "complete" : "warning");
     const cfg = LEVELS[state.level];
     state.running = false;
     state.draggedItem = null;
@@ -375,8 +424,14 @@
 
   window.addEventListener("blur", clearHeldInput);
 
-  startBtn.addEventListener("click", () => startLevel(state.level));
-  nextBtn.addEventListener("click", () => startLevel(2));
+  startBtn.addEventListener("click", () => {
+    ensureAudio();
+    startLevel(state.level);
+  });
+  nextBtn.addEventListener("click", () => {
+    ensureAudio();
+    startLevel(2);
+  });
 
   function update(dt) {
     if (!state.running) return;
@@ -404,6 +459,7 @@
         if (state.shiftPhase === "recovery") {
           state.shiftPhase = "warning";
           state.shiftTimer = cfg.shiftWarningSec;
+          playCue("warning");
         } else if (state.shiftPhase === "warning") {
           state.shiftPhase = "active";
           state.shiftTimer = cfg.shiftActiveSec;

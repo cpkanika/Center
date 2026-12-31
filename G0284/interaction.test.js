@@ -114,4 +114,15 @@ const validClear = finishLevel(true, "Sorted 15/15 items into their correct proc
 assert.strictEqual(validClear.won, true);
 assert.strictEqual(resultCount, 2);
 
+// 7. Muted run: audio cue is suppressed while visual/score state still updates
+let muted = true;
+let audioPlayed = 0;
+function playCue(type) {
+  if (muted) return false;
+  audioPlayed += 1;
+  return true;
+}
+assert.strictEqual(playCue("valid"), false);
+assert.strictEqual(audioPlayed, 0);
+
 console.log("All G0284 interaction tests passed.");

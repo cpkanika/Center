@@ -101,6 +101,23 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.mute-btn {
+  background: #0f172a;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  align-self: center;
+}
+
+.mute-btn[aria-pressed="true"] {
+  color: var(--muted);
+  border-color: #475569;
+}
+
 .stage-wrap {
   position: relative;
   width: min(100%, calc((100dvh - 130px) * 16 / 9));
