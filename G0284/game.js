@@ -17,15 +17,16 @@
   const BELT_H = 110;
   const BELT_END_X = W - 40;
 
-  const STREAMS = [
-    { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", x: 55 },
-    { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", x: 275 },
-    { id: "organic", label: "Organic", key: "3", color: "#22c55e", bg: "#052e16", x: 495 },
-    { id: "ewaste", label: "E-Waste", key: "4", color: "#a855f7", bg: "#3b0764", x: 715 }
-  ];
   const BIN_W = 190;
   const BIN_H = 155;
   const BIN_Y = 345;
+
+  const STREAMS = [
+    { id: "plastic", label: "Plastic & Metal", key: "1", color: "#3b82f6", bg: "#172554", x: 55, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
+    { id: "paper", label: "Paper", key: "2", color: "#f59e0b", bg: "#451a03", x: 275, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
+    { id: "organic", label: "Organic", key: "3", color: "#22c55e", bg: "#052e16", x: 495, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } },
+    { id: "ewaste", label: "E-Waste", key: "4", color: "#a855f7", bg: "#3b0764", x: 715, y: BIN_Y, w: BIN_W, h: BIN_H, shape: "rect", state: "idle", count: 0, completeTimer: 0, resetValue: { state: "idle", count: 0, completeTimer: 0 } }
+  ];
 
   const ITEM_CATALOG = [
     { name: "Bottle", stream: "plastic", color: "#60a5fa", shape: "bottle" },
@@ -61,6 +62,19 @@
     lastTime: 0
   };
 
+  function createItem(template, x, y) {
+    return {
+      ...template,
+      x,
+      y,
+      r: 26,
+      hitShape: "circle",
+      state: "idle",
+      dragging: false,
+      resetValue: { x, y, state: "idle", dragging: false }
+    };
+  }
+
   function resetGame() {
     state.running = true;
     state.firstSortDone = false;
@@ -71,14 +85,27 @@
     state.attempts = 0;
     state.beltOffset = 0;
     state.beltSpeed = 68;
-    state.spawnTimer = 0.5;
+    state.spawnTimer = 1.4;
     state.spawnInterval = 2.0;
     state.elapsed = 0;
-    state.items = [];
     state.particles = [];
     state.popups = [];
     state.draggedItem = null;
     state.hoveredBin = null;
+
+    // Reset all stream bins to their opening state
+    for (const bin of STREAMS) {
+      bin.state = bin.resetValue.state;
+      bin.count = bin.resetValue.count;
+      bin.completeTimer = bin.resetValue.completeTimer;
+    }
+
+    // Reproduce deterministic opening arrangement on the conveyor belt
+    state.items = [
+      createItem(ITEM_CATALOG[0], 120, BELT_Y + BELT_H / 2),
+      createItem(ITEM_CATALOG[2], 280, BELT_Y + BELT_H / 2)
+    ];
+
     updateHud();
     overlay.classList.add("hidden");
   }
@@ -93,13 +120,7 @@
 
   function spawnItem() {
     const template = ITEM_CATALOG[Math.floor(Math.random() * ITEM_CATALOG.length)];
-    state.items.push({
-      ...template,
-      x: -36,
-      y: BELT_Y + BELT_H / 2 + (Math.random() * 24 - 12),
-      r: 26,
-      dragging: false
-    });
+    state.items.push(createItem(template, -36, BELT_Y + BELT_H / 2 + (Math.random() * 24 - 12)));
   }
 
   function addParticles(x, y, color, count = 14) {
@@ -132,6 +153,9 @@
       state.firstSortDone = true;
       state.sorted += 1;
       state.streak += 1;
+      bin.count += 1;
+      bin.state = "completed";
+      bin.completeTimer = 0.55;
       const pts = 10 + Math.min(state.streak - 1, 5) * 5;
       state.score += pts;
       addParticles(cx, cy, bin.color, 16);
@@ -180,6 +204,7 @@
       const dy = pos.y - item.y;
       if (dx * dx + dy * dy <= (item.r + 10) * (item.r + 10)) {
         item.dragging = true;
+        item.state = "selected";
         state.draggedItem = item;
         state.dragOffsetX = item.x - pos.x;
         state.dragOffsetY = item.y - pos.y;
@@ -195,6 +220,11 @@
     state.draggedItem.x = Math.max(24, Math.min(W - 24, pos.x + state.dragOffsetX));
     state.draggedItem.y = Math.max(24, Math.min(H - 24, pos.y + state.dragOffsetY));
     state.hoveredBin = findBinAt(state.draggedItem.x, state.draggedItem.y);
+    for (const bin of STREAMS) {
+      if (bin.completeTimer <= 0) {
+        bin.state = bin === state.hoveredBin ? "selected" : "idle";
+      }
+    }
   });
 
   canvas.addEventListener("pointerup", () => {
@@ -202,14 +232,19 @@
     const item = state.draggedItem;
     const bin = findBinAt(item.x, item.y);
     if (bin) {
+      item.state = "completed";
       state.items = state.items.filter((it) => it !== item);
       evaluateSort(item, bin);
     } else {
       item.dragging = false;
-      item.y = BELT_Y + BELT_H / 2;
+      item.state = "idle";
+      item.y = item.resetValue.y;
     }
     state.draggedItem = null;
     state.hoveredBin = null;
+    for (const b of STREAMS) {
+      if (b.completeTimer <= 0) b.state = "idle";
+    }
   });
 
   window.addEventListener("keydown", (evt) => {
@@ -271,6 +306,16 @@
       }
     }
 
+    for (const bin of STREAMS) {
+      if (bin.completeTimer > 0) {
+        bin.completeTimer -= dt;
+        if (bin.completeTimer <= 0) {
+          bin.completeTimer = 0;
+          bin.state = bin === state.hoveredBin ? "selected" : "idle";
+        }
+      }
+    }
+
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.x += p.vx * dt;
@@ -290,10 +335,12 @@
   function drawItemShape(item) {
     ctx.save();
     ctx.translate(item.x, item.y);
+    const scale = item.state === "selected" ? 1.12 : 1;
+    ctx.scale(scale, scale);
 
-    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-    ctx.strokeStyle = item.color;
-    ctx.lineWidth = 3;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+    ctx.strokeStyle = item.state === "selected" ? "#ffffff" : item.state === "completed" ? "#22c55e" : item.color;
+    ctx.lineWidth = item.state === "selected" ? 4 : 3;
     ctx.beginPath();
     ctx.arc(0, 0, item.r, 0, Math.PI * 2);
     ctx.fill();
@@ -394,29 +441,30 @@
     ctx.fillStyle = state.firstSortDone ? "rgba(239, 68, 68, 0.22)" : "rgba(100, 116, 139, 0.14)";
     ctx.fillRect(BELT_END_X - 18, BELT_Y, 18, BELT_H);
 
-    // Processing stream bins
+    // Processing stream bins (idle, selected, completed)
     for (const bin of STREAMS) {
-      const isHovered = state.hoveredBin === bin;
-      ctx.fillStyle = bin.bg;
-      ctx.strokeStyle = isHovered ? "#ffffff" : bin.color;
-      ctx.lineWidth = isHovered ? 4 : 2.5;
+      const isSelected = bin.state === "selected";
+      const isCompleted = bin.state === "completed";
+      ctx.fillStyle = isCompleted ? "rgba(34, 197, 94, 0.22)" : bin.bg;
+      ctx.strokeStyle = isSelected ? "#ffffff" : isCompleted ? "#4ade80" : bin.color;
+      ctx.lineWidth = isSelected || isCompleted ? 4 : 2.5;
       ctx.beginPath();
-      ctx.roundRect(bin.x, BIN_Y, BIN_W, BIN_H, 12);
+      ctx.roundRect(bin.x, bin.y, bin.w, bin.h, 12);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = bin.color;
+      ctx.fillStyle = isCompleted ? "#86efac" : bin.color;
       ctx.font = "700 15px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(bin.label, bin.x + BIN_W / 2, BIN_Y + 42);
+      ctx.fillText(bin.label, bin.x + bin.w / 2, bin.y + 42);
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "600 12px system-ui, sans-serif";
-      ctx.fillText(`Key [${bin.key}]`, bin.x + BIN_W / 2, BIN_Y + 66);
+      ctx.fillText(`Key [${bin.key}] · Sorted: ${bin.count}`, bin.x + bin.w / 2, bin.y + 66);
 
-      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillStyle = isSelected ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.08)";
       ctx.beginPath();
-      ctx.roundRect(bin.x + 28, BIN_Y + 86, BIN_W - 56, 44, 8);
+      ctx.roundRect(bin.x + 28, bin.y + 86, bin.w - 56, 44, 8);
       ctx.fill();
     }
 
