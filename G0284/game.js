@@ -181,7 +181,7 @@
       addPopup(cx, cy - 12, `+${pts}`, "#86efac");
       if (state.sorted >= LEVEL_1_GOAL) {
         updateHud();
-        endGame(true);
+        endGame(true, "Sorted 10/10 items into their correct processing streams.");
         return;
       }
     } else {
@@ -190,19 +190,19 @@
       addParticles(cx, cy, "#ef4444", 12);
       addPopup(cx, cy - 12, "Wrong Bin!", "#fca5a5");
       if (state.lives <= 0) {
-        endGame();
+        endGame(false, "Out of lives — too many mis-sorted or missed items.");
       }
     }
     updateHud();
   }
 
-  function endGame(won = false) {
+  function endGame(won = false, reason = "") {
     state.running = false;
     state.draggedItem = null;
     updateHud();
     const acc = state.attempts === 0 ? 100 : Math.round((state.sorted / state.attempts) * 100);
-    overlayTitle.textContent = won ? "Level 1 Complete" : "Shift Complete";
-    overlayDesc.innerHTML = `Goal: <strong>${Math.min(state.sorted, LEVEL_1_GOAL)} / ${LEVEL_1_GOAL}</strong> &middot; Score: <strong>${state.score}</strong> &middot; Time: <strong>${state.elapsed.toFixed(1)}s</strong> &middot; Accuracy: <strong>${acc}%</strong>.`;
+    overlayTitle.textContent = won ? "Level 1 Complete" : "Shift Failed";
+    overlayDesc.innerHTML = `${reason}<br>Goal: <strong>${Math.min(state.sorted, LEVEL_1_GOAL)} / ${LEVEL_1_GOAL}</strong> &middot; Score: <strong>${state.score}</strong> &middot; Time: <strong>${state.elapsed.toFixed(1)}s</strong> &middot; Accuracy: <strong>${acc}%</strong>.<br><small>Press <strong>R</strong> or click Retry to play again.</small>`;
     startBtn.textContent = "Retry";
     overlay.classList.remove("hidden");
   }
@@ -287,6 +287,10 @@
   });
 
   window.addEventListener("keydown", (evt) => {
+    if ((evt.key === "r" || evt.key === "R") && !evt.repeat) {
+      resetGame();
+      return;
+    }
     if (!state.running || evt.repeat || heldKeys.has(evt.key)) return;
     heldKeys.add(evt.key);
     const bin = STREAMS.find((s) => s.key === evt.key);
@@ -344,7 +348,7 @@
             addPopup(BELT_END_X - 40, BELT_Y + 20, "Missed!", "#fca5a5");
             updateHud();
             if (state.lives <= 0) {
-              endGame();
+              endGame(false, "Out of lives — too many mis-sorted or missed items.");
               return;
             }
           }
