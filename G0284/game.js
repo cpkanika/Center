@@ -156,7 +156,8 @@
   }
 
   function routeItemToStream(item, bin) {
-    if (!item || !bin) return;
+    if (!item || !bin || item.scored) return;
+    item.scored = true;
     item.state = "completed";
     state.items = state.items.filter((it) => it !== item);
     evaluateSort(item, bin);
