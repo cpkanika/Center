@@ -80,6 +80,7 @@
   const state = {
     level: 1,
     running: false,
+    ended: false,
     firstSortDone: false,
     score: 0,
     streak: 0,
@@ -121,6 +122,7 @@
     const cfg = LEVELS[levelNum] || LEVELS[1];
     state.level = levelNum;
     state.running = true;
+    state.ended = false;
     state.firstSortDone = levelNum > 1;
     state.score = 0;
     state.streak = 0;
@@ -242,6 +244,8 @@
   }
 
   function endGame(won = false, reason = "") {
+    if (state.ended) return;
+    state.ended = true;
     const cfg = LEVELS[state.level];
     state.running = false;
     state.draggedItem = null;

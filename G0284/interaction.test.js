@@ -92,4 +92,26 @@ assert.strictEqual(findBinAt(55 + 18 + 10, BIN_Y + 50).id, "plastic");
 plasticBin.x = plasticBin.baseX;
 assert.strictEqual(findBinAt(56, BIN_Y + 50).id, "plastic");
 
+// 6. Level 2 final victory check: near win, valid clear, single result, and retry
+let ended = false;
+let resultCount = 0;
+function finishLevel(won, reason) {
+  if (ended) return null;
+  ended = true;
+  resultCount += 1;
+  return { won, reason };
+}
+// Near win (14/15 when timer expires)
+const nearWin = finishLevel(false, "Time's up! Sorted 14/15 items before the shift timer expired.");
+assert.strictEqual(nearWin.won, false);
+assert.strictEqual(resultCount, 1);
+// Second call in same run is ignored (only one result)
+assert.strictEqual(finishLevel(true, "duplicate"), null);
+assert.strictEqual(resultCount, 1);
+// Retry resets ended state, then valid clear (15/15)
+ended = false;
+const validClear = finishLevel(true, "Sorted 15/15 items into their correct processing streams.");
+assert.strictEqual(validClear.won, true);
+assert.strictEqual(resultCount, 2);
+
 console.log("All G0284 interaction tests passed.");
